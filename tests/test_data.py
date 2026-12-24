@@ -6,7 +6,13 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from datapredictor.data import load_csv, parse_feature_cols, prepare_xy
+from datapredictor.data import (
+    load_csv,
+    parse_feature_cols,
+    prepare_xy,
+    read_csv_file,
+    read_csv_text,
+)
 from datapredictor.quality import format_profile_text, profile_dataset
 
 
@@ -225,3 +231,36 @@ def test_profile_unknown_columns() -> None:
         profile_dataset(pd.DataFrame({"x": [1]}), target_col="zz")
     with pytest.raises(ValueError, match="not found"):
         profile_dataset(pd.DataFrame({"x": [1]}), feature_cols=["zz"])
+
+
+def test_read_csv_strips_headers_and_rejects_duplicates(tmp_path: Path) -> None:
+    df = read_csv_file(_write(tmp_path, " x , y \n1,2\n3,4\n"))
+    assert list(df.columns) == ["x", "y"]
+    with pytest.raises(ValueError, match="duplicate"):
+        read_csv_file(_write(tmp_path, "a,a,y\n1,2,3\n4,5,6\n", name="dup.csv"))
+
+
+def test_read_csv_semicolon_and_thousands(tmp_path: Path) -> None:
+    df = read_csv_file(_write(tmp_path, "x;y\n1;2\n3;4\n", name="semi.csv"))
+    assert list(df.columns) == ["x", "y"]
+    assert len(df) == 2
+    framed = read_csv_text('sqft,price\n"1,200",250000\n"1,350",270000\n')
+    assert framed["sqft"].tolist() == [1200, 1350]
+
+
+def test_inf_becomes_missing_and_json_safe() -> None:
+    df = pd.DataFrame({"x": [1.0, 2.0, np.inf, 4.0], "y": [1.0, 2.0, 3.0, 4.0]})
+    profile = profile_dataset(df, target_col="y")
+    x = next(c for c in profile["columns"] if c["name"] == "x")
+    assert x["missing"] == 1
+    assert x["max"] == 4.0
+    import json
+
+    json.dumps(profile, allow_nan=False)
+
+
+def test_housing_sqft_is_not_flagged_as_leakage() -> None:
+    housing = Path(__file__).resolve().parent.parent / "examples" / "housing_sample.csv"
+    profile = profile_dataset(pd.read_csv(housing), target_col="price")
+    leak_cols = [w["column"] for w in profile["warnings"] if w["code"] == "target_leakage"]
+    assert "sqft" not in leak_cols

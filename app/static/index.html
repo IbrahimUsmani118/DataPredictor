@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DataPredictor</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230f6e6b'/><text x='16' y='21' text-anchor='middle' font-size='12' fill='white' font-family='sans-serif'>DP</text></svg>">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div class="bg"></div>
+  <header class="top">
+    <div class="brand">
+      <span class="mark">DP</span>
+      <div>
+        <strong>DataPredictor</strong>
+        <p>Honest tabular regression in the browser</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span class="pill" id="health-pill">checking…</span>
+      <button type="button" class="ghost" id="theme-toggle" aria-label="Toggle color theme">Theme</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero card">
+      <div>
+        <p class="eyebrow">Local-first sklearn backend</p>
+        <h1>Profile a CSV, train against baselines, then score new rows.</h1>
+        <p class="lede">Uploaded files are processed ephemerally in memory and never stored. Models are retrained per request; the server never loads client pickle or joblib bytes.</p>
+      </div>
+      <ol class="steps">
+        <li><span>1</span> Load data</li>
+        <li><span>2</span> Profile</li>
+        <li><span>3</span> Train</li>
+        <li><span>4</span> Predict</li>
+      </ol>
+    </section>
+
+    <section class="card" id="data-card">
+      <div class="section-head">
+        <h2>Dataset</h2>
+        <p>CSV only, up to 4 MB and 20,000 rows.</p>
+      </div>
+      <div class="sample-row" id="sample-row"></div>
+      <label class="drop" id="dropzone">
+        <input type="file" id="file-input" accept=".csv,text/csv">
+        <strong>Drop a CSV here</strong>
+        <span>or click to browse</span>
+      </label>
+      <p class="file-meta" id="file-meta">No dataset loaded yet.</p>
+
+      <div class="controls">
+        <label>Target
+          <select id="target-select"></select>
+        </label>
+        <label>Model
+          <select id="model-select">
+            <option value="auto">auto</option>
+            <option value="ridge">ridge</option>
+            <option value="random_forest">random_forest</option>
+            <option value="gradient_boosting">gradient_boosting</option>
+          </select>
+        </label>
+        <label>Seed
+          <input id="seed-input" type="number" value="42" step="1">
+        </label>
+      </div>
+      <details class="features">
+        <summary>Optional feature override</summary>
+        <div id="feature-list" class="feature-list"></div>
+      </details>
+      <div class="actions">
+        <button type="button" id="profile-btn" disabled>Profile dataset</button>
+        <button type="button" class="primary" id="train-btn" disabled>Train model</button>
+      </div>
+      <p class="status" id="status" role="status"></p>
+    </section>
+
+    <nav class="tabs" aria-label="Result views">
+      <button type="button" class="tab active" data-tab="profile">Profile</button>
+      <button type="button" class="tab" data-tab="results">Train &amp; results</button>
+      <button type="button" class="tab" data-tab="predict">Predict</button>
+    </nav>
+
+    <section class="card panel active" id="panel-profile">
+      <div class="section-head">
+        <h2>Profile</h2>
+        <p>Row counts, dtypes, missingness, and quality warnings.</p>
+      </div>
+      <div id="profile-empty" class="empty">Load a dataset and run Profile to see the summary.</div>
+      <div id="profile-view" hidden></div>
+    </section>
+
+    <section class="card panel" id="panel-results">
+      <div class="section-head">
+        <h2>Train &amp; results</h2>
+        <p>Held-out validation and test metrics versus dummy and ridge baselines.</p>
+      </div>
+      <div id="results-empty" class="empty">Train a model to see the verdict, metrics, and feature importances.</div>
+      <div id="results-view" hidden></div>
+    </section>
+
+    <section class="card panel" id="panel-predict">
+      <div class="section-head">
+        <h2>Predict</h2>
+        <p>Score one custom row or a batch CSV. Training is repeated in memory for this request.</p>
+      </div>
+      <div class="predict-grid">
+        <div>
+          <h3>Single row</h3>
+          <form id="single-form" class="single-form"></form>
+          <button type="button" class="primary" id="predict-row-btn" disabled>Predict row</button>
+          <p class="prediction" id="single-prediction"></p>
+        </div>
+        <div>
+          <h3>Batch CSV</h3>
+          <label class="drop compact" id="score-drop">
+            <input type="file" id="score-input" accept=".csv,text/csv">
+            <strong>Drop a scoring CSV</strong>
+            <span>ID columns are preserved</span>
+          </label>
+          <p class="file-meta" id="score-meta">No scoring file loaded. Score batch reuses the training CSV unless you drop a new file.</p>
+          <div class="actions">
+            <button type="button" id="reuse-train-btn" disabled>Score training CSV</button>
+            <button type="button" class="primary" id="predict-batch-btn" disabled>Score batch</button>
+            <button type="button" id="download-preds-btn" disabled>Download predictions</button>
+          </div>
+          <div class="table-wrap" id="batch-table"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p>DataPredictor web app · sklearn + FastAPI · no tracking</p>
+  </footer>
+  <script src="/static/app.js"></script>
+</body>
+</html>

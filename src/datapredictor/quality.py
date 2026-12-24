@@ -8,14 +8,16 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from datapredictor.data import FeatureSpec, parse_feature_cols
+from datapredictor.data import FeatureSpec, normalize_dataframe, parse_feature_cols
 
 SMALL_DATASET_ROWS = 50
 VERY_SMALL_DATASET_ROWS = 30
 HIGH_MISSING_PCT = 20.0
 ID_UNIQUE_RATIO = 0.9
 ID_MIN_ROWS = 20
-LEAKAGE_CORR = 0.95
+# 0.95 flagged legitimate predictors on the bundled housing sample (sqft vs price, r ≈ 0.950).
+# Near-duplicates of the target still trip this check, and 0.99 keeps the warning for extreme cases.
+LEAKAGE_CORR = 0.99
 
 Warning_ = dict[str, Any]
 
@@ -73,7 +75,7 @@ def _round(value: Any) -> float | None:
     if value is None:
         return None
     f = float(value)
-    return None if math.isnan(f) else round(f, 6)
+    return None if not math.isfinite(f) else round(f, 6)
 
 
 def _column_summary(name: str, series: pd.Series, n_rows: int) -> dict[str, Any]:
@@ -130,6 +132,9 @@ def profile_dataset(
         Dict with row/column counts, duplicate count, per-column summaries, warnings,
         and (when features are inferred) the list of ID-like columns that would be dropped.
     """
+    df = normalize_dataframe(df)
+    if target_col is not None:
+        target_col = str(target_col).strip()
     features = parse_feature_cols(feature_cols)
     if target_col is not None and target_col not in df.columns:
         raise ValueError(
@@ -226,12 +231,14 @@ def profile_dataset(
             if len(both) < 3 or both.iloc[:, 0].std() == 0 or both.iloc[:, 1].std() == 0:
                 continue
             corr = float(both.iloc[:, 0].corr(both.iloc[:, 1]))
-            if abs(corr) >= LEAKAGE_CORR:
+            near_copy = _near_duplicate_of_target(fnum, tnum)
+            if abs(corr) >= LEAKAGE_CORR or near_copy:
                 msg = (
-                    f"Column '{name}' is very strongly correlated with target '{target_col}' "
-                    f"(Pearson r = {corr:.3f}); check it is not derived from or measured after the target."
+                    f"Column '{name}' is extremely correlated with target '{target_col}' "
+                    f"(Pearson r = {corr:.3f}). High correlation alone is not proof of leakage, "
+                    "but check that the column is not derived from or measured after the target."
                 )
-                if _near_duplicate_of_target(fnum, tnum):
+                if near_copy:
                     msg += " It looks like an exact or linearly rescaled copy of the target."
                 warnings.append(_warn("warning", "target_leakage", name, msg))
 

@@ -30,7 +30,7 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 from datapredictor import __version__
-from datapredictor.data import FeatureSpec, parse_feature_cols, read_csv_file
+from datapredictor.data import FeatureSpec, normalize_dataframe, parse_feature_cols, read_csv_file
 from datapredictor.quality import column_kind, is_constant, is_id_like, profile_dataset
 
 SKLEARN_MODELS = ("ridge", "random_forest", "gradient_boosting")
@@ -362,7 +362,14 @@ class _ScaledKerasModel:
 
 
 def _fmt(value: float | None) -> str:
-    return "n/a" if value is None else f"{value:.4g}"
+    if value is None:
+        return "n/a"
+    magnitude = abs(value)
+    if magnitude >= 1000:
+        return f"{value:,.2f}"
+    if magnitude >= 1:
+        return f"{value:.3f}".rstrip("0").rstrip(".")
+    return f"{value:.4g}"
 
 
 def build_verdict(
@@ -514,7 +521,7 @@ def train_pipeline(
     df = data.copy() if isinstance(data, pd.DataFrame) else read_csv_file(data)
     if df.empty:
         raise ValueError("Dataset is empty.")
-    df.columns = [str(c) for c in df.columns]
+    df = normalize_dataframe(df)
 
     target_col, y_all = _resolve_target(df, target_col)
     profile = profile_dataset(df, target_col=target_col, feature_cols=feature_cols)
@@ -792,8 +799,7 @@ def predict_dataframe(
     """
     requested = parse_feature_cols(feature_cols)
     saved = bundle.metadata.get("feature_cols")
-    df = df.copy()
-    df.columns = [str(c) for c in df.columns]
+    df = normalize_dataframe(df)
 
     if saved:
         features = list(saved)

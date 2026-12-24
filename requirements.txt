@@ -1,0 +1,8 @@
+# Lean Vercel/runtime manifest. Do not add uvicorn/typer/httpx here.
+fastapi>=0.115
+python-multipart>=0.0.18
+numpy>=2.0
+pandas>=2.0
+scikit-learn>=1.4
+joblib>=1.3
+

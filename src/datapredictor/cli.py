@@ -219,12 +219,12 @@ def evaluate(
         y = pd.to_numeric(df[target_col], errors="coerce")
         if (y.isna() & df[target_col].notna()).any():
             raise ValueError(f"Target column '{target_col}' contains non-numeric values.")
-        mask = y.notna().to_numpy()
-        if not mask.any():
+        mask = y.notna()
+        if not bool(mask.any()):
             raise ValueError(f"Target column '{target_col}' has no numeric values.")
         feats = _resolve_eval_features(bundle, feature)
         _, preds = predict_dataframe(bundle, df.loc[mask], feature_cols=feats)
-        metrics = compute_regression_metrics(y.to_numpy(dtype=float)[mask], preds)
+        metrics = compute_regression_metrics(y.loc[mask].to_numpy(dtype=float), preds)
     except (ValueError, FileNotFoundError, ImportError, OSError) as exc:
         raise _fail(exc) from exc
 
@@ -233,7 +233,10 @@ def evaluate(
     if format == "json":
         typer.echo(json.dumps(payload, indent=2))
     else:
-        typer.echo(f"Evaluation on {data_path} ({int(mask.sum())} rows, target '{target_col}'):")
+        typer.echo(
+            f"Evaluation on {data_path} ({int(mask.sum())} rows, target '{target_col}'). "
+            "These metrics use every scored row, including rows that may have been in training."
+        )
         typer.echo(f"  MAE={_fmt(metrics['mae'])}  RMSE={_fmt(metrics['rmse'])}  R^2={_fmt(metrics['r2'])}")
 
 

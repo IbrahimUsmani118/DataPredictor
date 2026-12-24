@@ -31,14 +31,17 @@ From the project root:
 ```bash
 python -m venv .venv && source .venv/bin/activate
 
-# Core install (scikit-learn backend, CLI)
+# Core install (scikit-learn backend, CLI, FastAPI runtime)
 pip install -e .
 
-# Everything: optional Keras backend, plotting example, and dev tools
-pip install -e ".[keras,viz,dev]"
+# Local web extras (uvicorn reload + TestClient/httpx)
+pip install -e ".[web]"
+
+# Everything: optional Keras backend, plotting example, web app, and dev tools
+pip install -e ".[keras,viz,web,dev]"
 ```
 
-Optional extras: `keras` (TensorFlow/Keras backend), `viz` (matplotlib, used by the interactive example), `dev` (pytest, ruff), `all` (keras + viz).
+Optional extras: `keras` (TensorFlow/Keras backend), `viz` (matplotlib, used by the interactive example), `web` (uvicorn reload and httpx for local tests), `dev` (pytest, ruff), `all` (keras + viz).
 
 ## Quick start
 
@@ -128,6 +131,10 @@ DataPredictor/
 │   ├── pipeline.py   # preprocessing, splits, baselines, selection, bundles
 │   ├── report.py     # Markdown / HTML reports
 │   └── model.py      # optional Keras helpers (lazy TensorFlow import)
+├── app/              # FastAPI web UI + JSON API
+│   ├── main.py
+│   ├── service.py
+│   └── static/
 ├── tests/
 ├── examples/
 │   ├── sample_data.csv
@@ -171,10 +178,35 @@ PYTHONPATH=src python examples/interactive_predict.py
 
 (Requires the `keras` and `viz` extras.)
 
+## Web app
+
+The repository includes a stateless FastAPI UI and JSON API. Uploaded CSVs are processed
+ephemerally in memory and never stored. The server never deserializes client pickle/joblib
+bytes; scoring retrains from the CSV you send.
+
+```bash
+pip install -e ".[web]"
+uvicorn app.main:app --reload
+```
+
+Then open http://127.0.0.1:8000. Useful endpoints: `GET /api/health`, `GET /api/samples`,
+`POST /api/profile`, `POST /api/train`, `POST /api/predict`. CSV payloads are capped at 4 MB
+and 20,000 rows.
+
+### Deploy on Vercel
+
+1. Import this repository in Vercel, or run `vercel` from the project root.
+2. Keep the FastAPI preset. The entrypoint is `app/main.py` (`app.main:app`).
+3. Leave the install command on the Vercel default so the Python bundle can be optimized. Dependencies come from `pyproject.toml` / `requirements.txt`, with Python from `.python-version` (3.12).
+4. No TensorFlow or matplotlib packages are required at runtime.
+
+`vercel.json` raises the function `maxDuration` to 60 seconds so training on the sample CSVs
+can finish. No extra dashboard environment variables are required.
+
 ## Development
 
 ```bash
-pip install -e ".[dev]"
+pip install -e ".[web,dev]"
 ruff check .
 pytest -q
 ```
