@@ -31,10 +31,10 @@ From the project root:
 ```bash
 python -m venv .venv && source .venv/bin/activate
 
-# Core install (scikit-learn backend, CLI)
+# Core install (scikit-learn backend, CLI, FastAPI runtime)
 pip install -e .
 
-# Web UI / API
+# Local web extras (uvicorn reload + TestClient/httpx)
 pip install -e ".[web]"
 
 # Everything: optional Keras backend, plotting example, web app, and dev tools
@@ -197,7 +197,7 @@ and 20,000 rows.
 
 1. Import this repository in Vercel, or run `vercel` from the project root.
 2. Keep the FastAPI preset. The entrypoint is `app/main.py` (`app.main:app`).
-3. Vercel reads `requirements.txt` / `pyproject.toml` and `.python-version` (3.12).
+3. Leave the install command on the Vercel default so the Python bundle can be optimized. Dependencies come from `pyproject.toml` / `requirements.txt`, with Python from `.python-version` (3.12).
 4. No TensorFlow or matplotlib packages are required at runtime.
 
 `vercel.json` raises the function `maxDuration` to 60 seconds so training on the sample CSVs
