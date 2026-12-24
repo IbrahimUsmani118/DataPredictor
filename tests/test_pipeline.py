@@ -181,6 +181,12 @@ def test_no_usable_features_error(tmp_path: Path) -> None:
         train_pipeline(p, target_col="y", output_path=tmp_path / "bad.joblib")
 
 
+def test_inf_feature_does_not_crash_training(tmp_path: Path) -> None:
+    df = pd.DataFrame({"x": [1.0, 2.0, 3.0, 4.0, 5.0, np.inf, 7.0, 8.0, 9.0, 10.0], "y": list(range(10))})
+    meta = train_pipeline(df, target_col="y", output_path=tmp_path / "inf.joblib", save=False).metadata
+    assert meta["metrics"]["test"]["rmse"] is not None
+
+
 def test_too_few_rows_error(tmp_path: Path) -> None:
     p = tmp_path / "tiny.csv"
     pd.DataFrame({"x": [1, 2, 3], "y": [1, 2, 3]}).to_csv(p, index=False)

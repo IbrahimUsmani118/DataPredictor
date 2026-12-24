@@ -2,13 +2,19 @@
 
 from __future__ import annotations
 
+import csv
+import re
 from collections.abc import Iterable, Sequence
+from io import StringIO
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 FeatureSpec = str | Sequence[str] | None
+
+# Optional thousands separators, e.g. "1,200" or "12,345.67". Plain numbers are left to pandas.
+_THOUSANDS_RE = re.compile(r"^[+-]?\d{1,3}(?:,\d{3})+(?:\.\d+)?(?:[eE][+-]?\d+)?$")
 
 
 def parse_feature_cols(features: FeatureSpec) -> list[str] | None:
@@ -53,6 +59,128 @@ def parse_feature_cols(features: FeatureSpec) -> list[str] | None:
     return result
 
 
+def _read_sample(path: Path) -> str:
+    with path.open("r", encoding="utf-8-sig", newline="") as handle:
+        return handle.read(8192)
+
+
+def _detect_delimiter_from_sample(sample: str) -> str:
+    if not sample.strip():
+        return ","
+    try:
+        dialect = csv.Sniffer().sniff(sample, delimiters=",;\t|")
+        if dialect.delimiter in {",", ";", "\t", "|"}:
+            return dialect.delimiter
+    except csv.Error:
+        pass
+    first = sample.splitlines()[0]
+    counts = {d: first.count(d) for d in (",", ";", "\t", "|")}
+    best = max(counts, key=counts.get)
+    return best if counts[best] > 0 else ","
+
+
+def _peek_header_from_sample(sample: str, delimiter: str) -> list[str] | None:
+    if not sample.strip():
+        return None
+    try:
+        return next(csv.reader(StringIO(sample), delimiter=delimiter), None)
+    except csv.Error:
+        return None
+
+
+def _validate_header(header: list[str] | None, source: str) -> None:
+    if not header:
+        return
+    stripped = [h.strip() for h in header]
+    if any(name == "" for name in stripped):
+        raise ValueError(f"{source} has an empty column name. Give every column a header.")
+    if len(stripped) != len(set(stripped)):
+        raise ValueError(f"{source} has duplicate column names. Give every column a unique header.")
+
+
+def coerce_numeric_strings(df: pd.DataFrame) -> pd.DataFrame:
+    """Convert object/string columns whose non-null values are all numeric, including thousands separators."""
+    out = df.copy()
+    for col in out.columns:
+        series = out[col]
+        if pd.api.types.is_numeric_dtype(series) or pd.api.types.is_bool_dtype(series):
+            continue
+        if not (
+            pd.api.types.is_object_dtype(series)
+            or pd.api.types.is_string_dtype(series)
+            or isinstance(series.dtype, pd.CategoricalDtype)
+        ):
+            continue
+        non_null = series.dropna()
+        if non_null.empty:
+            continue
+        as_str = non_null.map(lambda v: v.strip() if isinstance(v, str) else v)
+        if not as_str.map(lambda v: isinstance(v, str)).all():
+            continue
+        cleaned = as_str.map(lambda v: v.replace(",", "") if _THOUSANDS_RE.match(v) else v)
+        converted = pd.to_numeric(cleaned, errors="coerce")
+        if converted.notna().all() and np.isfinite(converted.to_numpy(dtype=float)).all():
+            full = series.map(
+                lambda v: (
+                    np.nan
+                    if pd.isna(v)
+                    else (v.strip().replace(",", "") if isinstance(v, str) and _THOUSANDS_RE.match(v.strip()) else v)
+                )
+            )
+            out[col] = pd.to_numeric(full, errors="coerce")
+    return out
+
+
+def replace_nonfinite_with_nan(df: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
+    """Replace +/-inf with NaN in numeric columns. Returns (frame, columns that contained inf)."""
+    out = df.copy()
+    affected: list[str] = []
+    for col in out.columns:
+        series = out[col]
+        if not pd.api.types.is_numeric_dtype(series) or pd.api.types.is_bool_dtype(series):
+            continue
+        values = pd.to_numeric(series, errors="coerce")
+        inf_mask = np.isinf(values.to_numpy(dtype=float, na_value=np.nan))
+        if inf_mask.any():
+            affected.append(str(col))
+            out[col] = values.mask(inf_mask, np.nan)
+    return out, affected
+
+
+def normalize_dataframe(df: pd.DataFrame) -> pd.DataFrame:
+    """Strip column names, coerce numeric-looking strings, and turn inf into missing values."""
+    if df is None or len(df.columns) == 0:
+        raise ValueError("CSV has no columns.")
+    out = df.copy()
+    stripped = [str(c).strip() for c in out.columns]
+    if any(name == "" for name in stripped):
+        raise ValueError("CSV has an empty column name. Give every column a header.")
+    if len(stripped) != len(set(stripped)):
+        dupes = sorted({name for name in stripped if stripped.count(name) > 1})
+        raise ValueError(f"CSV has duplicate column name(s) after trimming whitespace: {dupes}.")
+    out.columns = stripped
+    out = coerce_numeric_strings(out)
+    out, _ = replace_nonfinite_with_nan(out)
+    return out
+
+
+def read_csv_text(text: str) -> pd.DataFrame:
+    """Parse CSV text (used by the web API) with the same normalization as file reads."""
+    if text is None or not str(text).strip():
+        raise ValueError("CSV payload is empty.")
+    delimiter = _detect_delimiter_from_sample(text[:8192])
+    _validate_header(_peek_header_from_sample(text[:8192], delimiter), "CSV payload")
+    try:
+        df = pd.read_csv(StringIO(text), sep=delimiter)
+    except pd.errors.EmptyDataError as exc:
+        raise ValueError("CSV payload is empty.") from exc
+    except (pd.errors.ParserError, UnicodeDecodeError) as exc:
+        raise ValueError(f"Could not parse CSV payload: {exc}") from exc
+    if df.empty or len(df.columns) == 0:
+        raise ValueError("CSV payload is empty (no data rows).")
+    return normalize_dataframe(df)
+
+
 def read_csv_file(path: str | Path) -> pd.DataFrame:
     """Read a CSV file with friendly errors naming the path.
 
@@ -66,14 +194,20 @@ def read_csv_file(path: str | Path) -> pd.DataFrame:
     if not path.is_file():
         raise ValueError(f"Data path is not a file: {path}")
     try:
-        df = pd.read_csv(path)
+        sample = _read_sample(path)
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"Could not read CSV file {path}: {exc}") from exc
+    delimiter = _detect_delimiter_from_sample(sample)
+    _validate_header(_peek_header_from_sample(sample, delimiter), f"CSV file {path}")
+    try:
+        df = pd.read_csv(path, sep=delimiter)
     except pd.errors.EmptyDataError as exc:
         raise ValueError(f"CSV file is empty: {path}") from exc
     except (pd.errors.ParserError, UnicodeDecodeError, OSError) as exc:
         raise ValueError(f"Could not read CSV file {path}: {exc}") from exc
     if df.empty or len(df.columns) == 0:
         raise ValueError(f"CSV file is empty (no data rows): {path}")
-    return df
+    return normalize_dataframe(df)
 
 
 def _missing_columns(cols: Iterable[str], df: pd.DataFrame) -> list[str]:
@@ -157,6 +291,9 @@ def prepare_xy(
     Raises:
         ValueError: If columns are missing/overlapping, or values are non-numeric or missing.
     """
+    df = normalize_dataframe(df)
+    if target_col is not None:
+        target_col = str(target_col).strip()
     if len(df.columns) == 0:
         raise ValueError("DataFrame has no columns.")
     if target_col is None:

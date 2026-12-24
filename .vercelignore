@@ -1,0 +1,14 @@
+.venv/
+venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.joblib
+*.meta.json
+*.keras
+.git/
+tests/
+.github/
+examples/interactive_predict.py

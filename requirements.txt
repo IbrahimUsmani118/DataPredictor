@@ -1,0 +1,10 @@
+# Lean Vercel/runtime manifest. Core CLI installs stay on pyproject.toml only.
+fastapi>=0.115
+uvicorn>=0.32
+python-multipart>=0.0.18
+httpx>=0.27
+numpy>=2.0
+pandas>=2.0
+scikit-learn>=1.4
+joblib>=1.3
+typer>=0.12
