@@ -4,21 +4,21 @@ build-backend = "hatchling.build"
 
 [project]
 name = "datapredictor"
-version = "0.2.0"
-description = "A modern data prediction toolkit: train, evaluate, and predict with configurable models."
+version = "0.3.0"
+description = "Lightweight, local-first tabular regression CLI and Python API for messy CSVs."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = "MIT"
+license-files = ["LICENSE"]
 authors = [
-  { name = "DataPredictor Contributors" }
+  { name = "Ibrahim Usmani" }
 ]
-keywords = ["machine-learning", "prediction", "regression", "tensorflow", "keras"]
+keywords = ["machine-learning", "prediction", "regression", "scikit-learn", "csv", "cli"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Intended Audience :: Developers",
   "License :: OSI Approved :: MIT License",
   "Programming Language :: Python :: 3",
-  "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
@@ -27,32 +27,36 @@ classifiers = [
 dependencies = [
   "numpy>=2.0",
   "pandas>=2.0",
-  "tensorflow>=2.15",
-  "matplotlib>=3.8",
-  "typer[all]>=0.12",
+  "scikit-learn>=1.4",
+  "joblib>=1.3",
+  "typer>=0.12",
 ]
 
 [project.optional-dependencies]
+keras = ["tensorflow>=2.15"]
+viz = ["matplotlib>=3.8"]
 dev = [
   "pytest>=8.0",
   "pytest-cov>=4.0",
   "ruff>=0.8",
+]
+all = [
+  "datapredictor[keras,viz]",
 ]
 
 [project.scripts]
 datapredictor = "datapredictor.cli:app"
 
 [project.urls]
-Repository = "https://github.com/your-org/DataPredictor"
+Repository = "https://github.com/IbrahimUsmani118/DataPredictor"
+Issues = "https://github.com/IbrahimUsmani118/DataPredictor/issues"
 
-[tool.hatch.build.targets.wheel]
-force-include = { "src/datapredictor" = "datapredictor" }
 
 [tool.hatch.build.targets.sdist]
-include = ["/src", "/tests", "README.md"]
+include = ["/src", "/tests", "/examples", "README.md", "LICENSE"]
 
 [tool.ruff]
-target-version = "py310"
+target-version = "py311"
 line-length = 100
 src = ["src", "tests"]
 

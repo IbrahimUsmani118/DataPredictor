@@ -54,6 +54,9 @@ dmypy.json
 # Model artifacts (optional: track small ones if you prefer)
 *.keras
 *.h5
+*.joblib
+*.meta.json
+*.preprocessor.joblib
 saved_models/
 
 # Local config / secrets

@@ -12,8 +12,8 @@ from pathlib import Path
 # Allow running from repo root without installing
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-import numpy as np
 import matplotlib.pyplot as plt
+import numpy as np
 
 from datapredictor import load_csv, prepare_xy
 from datapredictor.config import ModelConfig, TrainConfig
