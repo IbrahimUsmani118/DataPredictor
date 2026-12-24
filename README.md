@@ -41,7 +41,7 @@ pip install -e ".[web]"
 pip install -e ".[keras,viz,web,dev]"
 ```
 
-Optional extras: `keras` (TensorFlow/Keras backend), `viz` (matplotlib, used by the interactive example), `web` (FastAPI UI/API), `dev` (pytest, ruff), `all` (keras + viz).
+Optional extras: `keras` (TensorFlow/Keras backend), `viz` (matplotlib, used by the interactive example), `web` (uvicorn reload and httpx for local tests), `dev` (pytest, ruff), `all` (keras + viz).
 
 ## Quick start
 

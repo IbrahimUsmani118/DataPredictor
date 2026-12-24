@@ -253,7 +253,7 @@ function renderResults(result) {
   view.appendChild(metrics);
 
   const rows = Object.entries(result.comparison || {}).map(([name, info]) => ({
-    model: name === result.selected_model ? `${name} (selected)` : name,
+    model: (name === "linear_ridge" ? "ridge baseline" : name) + (name === result.selected_model ? " (selected)" : ""),
     role: info.role,
     val_rmse: fmt(info.val?.rmse),
     test_rmse: fmt(info.test?.rmse),
@@ -289,7 +289,7 @@ function renderResults(result) {
       bar.style.width = `${(100 * Math.abs(s.importance)) / maxAbs}%`;
       track.appendChild(bar);
       const val = document.createElement("div");
-      val.textContent = fmt(s.importance);
+      val.textContent = fmt(s.importance, Math.abs(s.importance) >= 1 ? 2 : 4);
       row.append(label, track, val);
       view.appendChild(row);
     });
